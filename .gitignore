@@ -1,0 +1,17 @@
+.build/
+.DS_Store
+Package.resolved
+*.log
+.env
+.env.*
+*.pem
+*.key
+
+# Private founder / strategy docs — kept local, never published
+ANALYSIS_two_weeks_2026-06-19.md
+voice_accountability_build_decision.md
+voice_accountability_build_decision .md
+voice_accountability_build_decision.docx
+
+# LocalSecrets.swift is committed as an empty template (key belongs in the
+# Keychain via Preferences). Never commit a version containing a real key.
