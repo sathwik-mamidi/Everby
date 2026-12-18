@@ -1,6 +1,6 @@
 # Everby
 
-**[Website](https://sathwik-mamidi.github.io/Everby/)** · **[Download](https://github.com/sathwik-mamidi/Everby/releases/latest)**
+**[Website](https://everby.pages.dev/)** · **[Download](https://github.com/sathwik-mamidi/Everby/releases/latest)**
 
 Everby is a native macOS accountability companion. It is a small, chat-first desktop app that stays available like a messaging app, remembers useful context, and checks in at intentional moments.
 
