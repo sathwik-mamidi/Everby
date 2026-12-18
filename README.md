@@ -1,10 +1,24 @@
 # Everby
 
+**[Website](https://sathwik-mamidi.github.io/Everby/)** · **[Download](https://github.com/sathwik-mamidi/Everby/releases/latest)**
+
 Everby is a native macOS accountability companion. It is a small, chat-first desktop app that stays available like a messaging app, remembers useful context, and checks in at intentional moments.
 
 It is an early, local-first project. Contributions, bug reports, and thoughtful product feedback are welcome.
 
 The product is not a task manager, streak tracker, calendar, or productivity dashboard. The core idea is simpler: a thoughtful companion that can ask what is happening, remember what the user said they care about, and nudge them back into the conversation through native notifications.
+
+## Install
+
+Download `Everby.dmg` from the [latest release](https://github.com/sathwik-mamidi/Everby/releases/latest), open it, and drag Everby into Applications. Then add an OpenRouter API key in Everby > Preferences.
+
+The release build is for Apple Silicon Macs on macOS 14 or newer. It is ad-hoc signed and not notarized, so macOS blocks it the first time. Either open System Settings > Privacy & Security and choose "Open Anyway" after the first launch attempt, or clear the quarantine flag yourself:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Everby.app
+```
+
+If you would rather not run an unsigned download, build it from source with the steps under [Build And Run](#build-and-run).
 
 ## Product Shape
 
@@ -141,7 +155,7 @@ Run the development build:
 swift run Everby
 ```
 
-`swift run` is useful for local iteration, but native notification behavior is only fully available when launched from `Everby.app`. The development executable falls back to alerts when it is not running from an app bundle.
+`swift run` is useful for local iteration, but native notification behavior is only fully available when launched from `Everby.app`. The development executable falls back to alerts when it is not running from an app bundle. Dictation also needs the app bundle, because macOS requires the microphone usage description from its `Info.plist`.
 
 Build the app bundle:
 

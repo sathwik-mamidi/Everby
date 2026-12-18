@@ -241,13 +241,13 @@ public enum ConversationPacing {
         let lower = text.lowercased()
         var labels: [String] = []
 
-        if containsAny(lower, ["bed", "sleep", "go to sleep", "back to bed", "heading to bed"]) {
+        if containsAny(lower, ["bed", "sleep", "sleeping", "asleep", "go to sleep", "back to bed", "heading to bed"]) {
             labels.append("bed/sleep")
         }
-        if containsAny(lower, ["tired", "exhausted", "sleepy", "rest", "low energy", "no energy"]) {
+        if containsAny(lower, ["tired", "exhausted", "sleepy", "rest", "resting", "low energy", "no energy"]) {
             labels.append("tired/rest")
         }
-        if containsAny(lower, ["good night", "gn", "night"]) {
+        if containsAny(lower, ["good night", "goodnight", "gn", "night", "nite"]) {
             labels.append("good night")
         }
         if containsAny(lower, ["later", "tomorrow", "not tonight", "pick up later", "talk later"]) {
@@ -263,7 +263,12 @@ public enum ConversationPacing {
         return Array(Set(labels)).sorted()
     }
 
+    /// Single-word cues must match a whole word ("gn" must not match "design",
+    /// "rest" must not match "interesting"); multi-word cues match as phrases.
     private static func containsAny(_ text: String, _ needles: [String]) -> Bool {
-        needles.contains { text.contains($0) }
+        let words = Set(text.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init))
+        return needles.contains { needle in
+            needle.contains(" ") ? text.contains(needle) : words.contains(needle)
+        }
     }
 }

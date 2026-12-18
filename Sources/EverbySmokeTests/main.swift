@@ -494,6 +494,86 @@ func testImmediateSafetyResponse() {
     expect(SafetySupport.immediateResponse(for: "This bug is killing my productivity") == nil, "ordinary figurative language should not trigger crisis messaging")
 }
 
+func testAssistantRepliesDoNotCountAsRegularCheckIns() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+    let firstActive = calendar.date(from: DateComponents(year: 2026, month: 6, day: 5, hour: 8, minute: 45))!
+    let lateEvening = calendar.date(from: DateComponents(year: 2026, month: 6, day: 5, hour: 22, minute: 30))!
+    let dayStart = calendar.startOfDay(for: firstActive)
+    let morningLog = NotificationLog(firedAt: firstActive, scheduledType: .regular)
+    let state = EverbyState(
+        notifications: [morningLog],
+        chatMessages: [
+            ChatMessage(
+                role: .assistant, text: "Morning check-in.", createdAt: firstActive,
+                checkInType: .regular, sourceNotificationId: morningLog.id
+            ),
+            ChatMessage(role: .user, text: "going fine", createdAt: firstActive.addingTimeInterval(60), checkInType: .regular),
+            ChatMessage(
+                role: .assistant, text: "Good to hear.", createdAt: firstActive.addingTimeInterval(120),
+                checkInType: .regular, sourceCheckInId: UUID()
+            )
+        ],
+        activityDays: [ActivityDay(dayStart: dayStart, firstActiveAt: firstActive)]
+    )
+
+    let due = RegularCheckInScheduler.dueCheckIn(
+        now: lateEvening, state: state, settings: EverbySettings(), calendar: calendar
+    )
+
+    expect(due?.countToday == 1, "a reply to the morning check-in must not use up the evening check-in")
+}
+
+func testReplacedCheckInsStillCountTowardDailyLimit() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+    let firstActive = calendar.date(from: DateComponents(year: 2026, month: 6, day: 5, hour: 8, minute: 45))!
+    let evening = calendar.date(from: DateComponents(year: 2026, month: 6, day: 5, hour: 19, minute: 0))!
+    let lateEvening = calendar.date(from: DateComponents(year: 2026, month: 6, day: 5, hour: 22, minute: 30))!
+    let dayStart = calendar.startOfDay(for: firstActive)
+    // The ignored morning prompt was replaced by the evening one, so only the
+    // evening message is left in the chat. Both fires remain in the log.
+    let morningLog = NotificationLog(firedAt: firstActive, scheduledType: .regular)
+    let eveningLog = NotificationLog(firedAt: evening, scheduledType: .regular)
+    let state = EverbyState(
+        notifications: [morningLog, eveningLog],
+        chatMessages: [
+            ChatMessage(
+                role: .assistant, text: "Evening check-in.", createdAt: evening,
+                checkInType: .regular, sourceNotificationId: eveningLog.id
+            )
+        ],
+        activityDays: [ActivityDay(dayStart: dayStart, firstActiveAt: firstActive)]
+    )
+
+    let due = RegularCheckInScheduler.dueCheckIn(
+        now: lateEvening, state: state, settings: EverbySettings(), calendar: calendar
+    )
+
+    expect(due == nil, "ignored check-ins must not re-fire past the daily limit")
+}
+
+func testClosingCuesMatchWholeWordsOnly() {
+    let base = Date(timeIntervalSince1970: 1_800_000_000)
+    let text = "working on the embedded design for the rest of the interesting collateral"
+    let pacing = ConversationPacing.analyze(
+        messages: [ChatMessage(role: .user, text: text, createdAt: base)],
+        latestUserText: text,
+        now: base.addingTimeInterval(60)
+    )
+    expect(!pacing.closingCues.contains("good night"), "\"design\" should not read as \"gn\"")
+    expect(!pacing.closingCues.contains("bed/sleep"), "\"embedded\" should not read as \"bed\"")
+    expect(!pacing.closingCues.contains("later/tomorrow"), "\"collateral\" should not read as \"later\"")
+
+    let tired = ConversationPacing.analyze(
+        messages: [ChatMessage(role: .user, text: "ok gn, heading to bed", createdAt: base)],
+        latestUserText: "ok gn, heading to bed",
+        now: base.addingTimeInterval(60)
+    )
+    expect(tired.closingCues.contains("good night"), "a real \"gn\" should still be detected")
+    expect(tired.closingCues.contains("bed/sleep"), "a real bed cue should still be detected")
+}
+
 do {
     testOpeningPromptReferencesOpenCommitments()
     testResponseAnalysisExtractsCommitments()
@@ -513,6 +593,9 @@ do {
     testRegularCheckInWaitsUntilIntervalAndCanBeLate()
     testFinalCheckInAnchorsToEvening()
     testFinalCheckInLearnsEarlyWindDown()
+    testAssistantRepliesDoNotCountAsRegularCheckIns()
+    testReplacedCheckInsStillCountTowardDailyLimit()
+    testClosingCuesMatchWholeWordsOnly()
     testPendingProactiveCheckInDetection()
     testNotificationOutcomesAreExact()
     try testMemoryManagement()
