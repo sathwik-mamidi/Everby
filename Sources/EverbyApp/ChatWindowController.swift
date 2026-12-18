@@ -39,6 +39,9 @@ final class ChatWindowController: NSWindowController, NSWindowDelegate, NSTextVi
     private let settingsButton = SettingsCircleButton()
     private var transcriber: SpeechTranscriber?
     private var dictationBaseText = ""
+    /// Set when a message is sent mid-dictation so the recognizer's late final
+    /// result cannot refill the composer with text that was just sent.
+    private var ignoreDictationResults = false
     private var isProcessingMessage = false
     private var currentType: CheckInType = .adhoc
     private var currentNotificationId: UUID?
@@ -599,6 +602,7 @@ final class ChatWindowController: NSWindowController, NSWindowDelegate, NSTextVi
             transcriber.stop()
         } else {
             dictationBaseText = inputTextView.string
+            ignoreDictationResults = false
             transcriber.start()
         }
     }
@@ -624,6 +628,9 @@ final class ChatWindowController: NSWindowController, NSWindowDelegate, NSTextVi
     }
 
     private func applyDictation(_ text: String, isFinal: Bool) {
+        guard !ignoreDictationResults else {
+            return
+        }
         let base = dictationBaseText
         let needsSpace = !base.isEmpty && !base.hasSuffix(" ") && !base.hasSuffix("\n")
         inputTextView.string = base + (needsSpace ? " " : "") + text
@@ -647,6 +654,7 @@ final class ChatWindowController: NSWindowController, NSWindowDelegate, NSTextVi
             return
         }
 
+        ignoreDictationResults = true
         inputTextView.string = ""
         updatePlaceholderVisibility()
         isProcessingMessage = true
@@ -737,7 +745,11 @@ final class ChatWindowController: NSWindowController, NSWindowDelegate, NSTextVi
         let settings = store.settings()
         let apiKey = effectiveAPIKey(settings)
         guard settings.useGemini, !apiKey.isEmpty else {
-            return localProcessingResult(text, openCommitments: openCommitments)
+            // Without a model the app would otherwise save the message and say
+            // nothing, which looks broken on a fresh install.
+            var local = localProcessingResult(text, openCommitments: openCommitments)
+            local.modelReply = "I saved that, but I can't reply yet. Add an OpenRouter API key in Everby > Preferences and make sure OpenRouter is turned on."
+            return local
         }
 
         do {

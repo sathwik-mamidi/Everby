@@ -9,6 +9,12 @@ import UserNotifications
 enum UnreadTracker {
     private static let lastReadKey = "Everby.lastReadAssistantMessageAt"
 
+    /// `UNUserNotificationCenter.current()` raises when the process is not running
+    /// from an app bundle (for example under `swift run`), so only touch it there.
+    private static var notificationCenterAvailable: Bool {
+        Bundle.main.bundleURL.pathExtension == "app"
+    }
+
     static func seedIfNeeded(store: EverbyStore) {
         guard UserDefaults.standard.object(forKey: lastReadKey) == nil else {
             updateBadge(store: store)
@@ -26,7 +32,9 @@ enum UnreadTracker {
         // Reading the chat also clears any check-in banners still sitting in
         // Notification Center, so a lingering delivered notification can't keep
         // the Dock badge alive after the count drops to zero.
-        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+        if notificationCenterAvailable {
+            UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+        }
         updateBadge(store: store)
     }
 
@@ -44,9 +52,11 @@ enum UnreadTracker {
         // notification center. For a UserNotifications-based app this is the
         // mechanism the system actually honors (gated by the per-app "Badges"
         // permission), and it is not clobbered when a notification is delivered.
-        UNUserNotificationCenter.current().setBadgeCount(count) { error in
-            if let error {
-                AppLog.write("setBadgeCount(\(count)) failed: \(error.localizedDescription)")
+        if notificationCenterAvailable {
+            UNUserNotificationCenter.current().setBadgeCount(count) { error in
+                if let error {
+                    AppLog.write("setBadgeCount(\(count)) failed: \(error.localizedDescription)")
+                }
             }
         }
 

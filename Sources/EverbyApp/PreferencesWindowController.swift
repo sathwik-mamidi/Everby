@@ -176,8 +176,12 @@ final class PreferencesWindowController: NSWindowController {
         do {
             if apiKey.isEmpty {
                 KeychainStore.deleteAPIKey()
-            } else {
-                KeychainStore.saveAPIKey(apiKey)
+            } else if !KeychainStore.saveAPIKey(apiKey) {
+                NSAlert.showCritical(
+                    message: "Could not save the API key",
+                    detail: "macOS did not let Everby write to the Keychain. Unlock the Keychain or allow access, then save again."
+                )
+                return
             }
             try store.updateSettings(settings)
             NSAlert.showInfo(message: "Preferences saved", detail: "Everby is using the updated settings.")

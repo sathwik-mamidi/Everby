@@ -21,24 +21,42 @@ public enum RegularCheckInScheduler {
             ?? startOfDay.addingTimeInterval(TimeInterval(dailyStartHour * 60 * 60))
     }
 
-    public static func regularMessagesToday(
+    /// When each regular check-in fired today, oldest first.
+    ///
+    /// The notification log is the source of truth: it survives an unanswered prompt
+    /// being replaced by a newer one, so an ignored check-in still counts toward the
+    /// daily limit. Chat prompts without a matching log entry are counted too, for
+    /// state written before logs existed. Assistant replies inside a conversation
+    /// (which carry `sourceCheckInId`) are never counted as check-ins.
+    public static func regularFireDatesToday(
         now: Date,
         state: EverbyState,
         calendar: Calendar = .current
-    ) -> [ChatMessage] {
+    ) -> [Date] {
         let start = dailyStart(for: now, calendar: calendar)
         guard now >= start else {
             return []
         }
 
-        return state.chatMessages
-            .filter { message in
-                message.role == .assistant
-                    && message.checkInType == .regular
-                    && message.createdAt >= start
-                    && message.createdAt <= now
+        let logs = state.notifications.filter { log in
+            log.scheduledType == .regular && log.firedAt >= start && log.firedAt <= now
+        }
+        let loggedIds = Set(logs.map(\.id))
+        let unloggedPrompts = state.chatMessages.filter { message in
+            guard message.role == .assistant,
+                  message.checkInType == .regular,
+                  message.sourceCheckInId == nil,
+                  message.createdAt >= start,
+                  message.createdAt <= now else {
+                return false
             }
-            .sorted { $0.createdAt < $1.createdAt }
+            if let notificationId = message.sourceNotificationId {
+                return !loggedIds.contains(notificationId)
+            }
+            return true
+        }
+
+        return (logs.map(\.firedAt) + unloggedPrompts.map(\.createdAt)).sorted()
     }
 
     public static func activityToday(
@@ -64,7 +82,7 @@ public enum RegularCheckInScheduler {
 
         let interval = TimeInterval(max(15, settings.regularCheckInIntervalMinutes) * 60)
         let limit = max(1, settings.regularCheckInLimit)
-        let regulars = regularMessagesToday(now: now, state: state, calendar: calendar)
+        let regulars = regularFireDatesToday(now: now, state: state, calendar: calendar)
 
         if regulars.count >= limit {
             return nil
@@ -76,10 +94,10 @@ public enum RegularCheckInScheduler {
             // that happens to land mid-afternoon.
             if regulars.count == limit - 1, limit >= 2 {
                 let anchor = eveningAnchorDate(now: now, state: state, settings: settings, calendar: calendar)
-                let minimumGap = lastRegular.createdAt.addingTimeInterval(TimeInterval(90 * 60))
+                let minimumGap = lastRegular.addingTimeInterval(TimeInterval(90 * 60))
                 return max(anchor, minimumGap)
             }
-            return lastRegular.createdAt.addingTimeInterval(interval)
+            return lastRegular.addingTimeInterval(interval)
         }
 
         guard let activity = activityToday(now: now, state: state, calendar: calendar) else {
@@ -99,7 +117,7 @@ public enum RegularCheckInScheduler {
             return nil
         }
 
-        let regulars = regularMessagesToday(now: now, state: state, calendar: calendar)
+        let regulars = regularFireDatesToday(now: now, state: state, calendar: calendar)
         guard regulars.count < max(1, settings.regularCheckInLimit),
               let dueAt = nextDueDate(now: now, state: state, settings: settings, calendar: calendar),
               dueAt <= now else {

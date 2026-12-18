@@ -135,6 +135,9 @@ final class OpenRouterCheckInService {
         var commitments: [NewCommitment] = []
         var outcomes: [CommitmentOutcome] = []
         var finalText = ""
+        // Some models put the reply in the same message as their tool calls and then
+        // return an empty final message. Keep the last text seen so it is not dropped.
+        var lastTextAlongsideTools = ""
 
         for _ in 0..<6 {
             let response = try await sendChat(messages: messages, includeTools: true)
@@ -144,6 +147,11 @@ final class OpenRouterCheckInService {
             if calls.isEmpty {
                 finalText = text(from: message)
                 break
+            }
+
+            let interimText = text(from: message)
+            if !interimText.isEmpty {
+                lastTextAlongsideTools = interimText
             }
 
             messages.append(assistantMessageForToolCalls(message))
@@ -163,6 +171,9 @@ final class OpenRouterCheckInService {
             }
         }
 
+        if finalText.isEmpty {
+            finalText = lastTextAlongsideTools
+        }
         finalText = sanitizeDashes(enforceConversationPacing(finalText, pacing: pacing))
 
         if summary.isEmpty {
@@ -1039,10 +1050,15 @@ final class OpenRouterCheckInService {
     private func sentences(in text: String) -> [String] {
         var result: [String] = []
         var current = ""
+        let characters = Array(text)
 
-        for character in text {
+        for (index, character) in characters.enumerated() {
             current.append(character)
-            if ".!?".contains(character) {
+            // A sentence ends only when the punctuation is followed by whitespace or
+            // the end of the text, so "7.5", "v2.0", "example.com", "..." and "?!"
+            // stay intact.
+            let nextIsBoundary = index + 1 == characters.count || characters[index + 1].isWhitespace
+            if ".!?".contains(character), nextIsBoundary {
                 let sentence = current.trimmedAndCollapsedWhitespace()
                 if !sentence.isEmpty {
                     result.append(sentence)
